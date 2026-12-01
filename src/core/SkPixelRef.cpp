@@ -69,6 +69,13 @@ void SkPixelRef::android_only_reset(int width, int height, size_t rowBytes) {
 }
 
 void SkPixelRef::needsNewGenID() {
+    // Pixels shared between threads, such as a decoded image that two raster workers draw, get
+    // their ID from whichever thread asks first, which a replay doesn't order. The thread that
+    // made or changed the pixels takes it now instead.
+    if (SkRecordReplayIsRecordingOrReplaying()) {
+        fTaggedGenID.store(SkNextID::ImageID() | 1u);
+        return;
+    }
     fTaggedGenID.store(0);
     SkASSERT(!this->genIDIsUnique()); // This method isn't threadsafe, so the assert should be fine.
 }
