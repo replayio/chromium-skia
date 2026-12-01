@@ -71,8 +71,10 @@ void SkPixelRef::android_only_reset(int width, int height, size_t rowBytes) {
 void SkPixelRef::needsNewGenID() {
     // Pixels shared between threads, such as a decoded image that two raster workers draw, get
     // their ID from whichever thread asks first, which a replay doesn't order. The thread that
-    // made or changed the pixels takes it now instead.
-    if (SkRecordReplayIsRecordingOrReplaying()) {
+    // made or changed the pixels takes it now instead. Code with events disallowed would take
+    // it from a range that differs between recording and replaying, so pixels it makes keep
+    // getting their ID when first asked, recorded if a recorded thread asks.
+    if (SkRecordReplayIsRecordingOrReplaying() && !SkRecordReplayAreEventsDisallowedByDriver()) {
         fTaggedGenID.store(SkNextID::ImageID() | 1u);
         return;
     }
