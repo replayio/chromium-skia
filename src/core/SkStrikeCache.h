@@ -41,6 +41,9 @@ struct SkFontMetrics;
 class SkStrikeCache final : public sktext::StrikeForGPUCacheInterface {
 public:
     SkStrikeCache() : fLock("SkStrikeCache.fLock") {}
+    // A cache for Replay's isolated draws, whose lock isn't recorded.
+    struct RecordReplayIsolated {};
+    explicit SkStrikeCache(RecordReplayIsolated) : fLock(nullptr) {}
 
     static SkStrikeCache* GlobalStrikeCache();
 

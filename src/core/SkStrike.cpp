@@ -53,7 +53,9 @@ SkStrike::SkStrike(SkStrikeCache* strikeCache,
                         scaler->computeAxisAlignmentForHText()}
         , fStrikeSpec{strikeSpec}
         , fStrikeCache{strikeCache}
-        , fStrikeLock("SkStrike.fStrikeLock")
+        // A strike of Replay's isolated strike cache is only used in isolated
+        // draws, whose lock acquisitions aren't recorded.
+        , fStrikeLock(SkRecordReplayInIsolatedDraw() ? nullptr : "SkStrike.fStrikeLock")
         , fScalerContext{std::move(scaler)}
         , fPinner{std::move(pinner)} {
     SkASSERT(fScalerContext != nullptr);
