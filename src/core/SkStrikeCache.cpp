@@ -33,9 +33,7 @@ SkStrikeCache* SkStrikeCache::GlobalStrikeCache() {
     // and make glyphs in a cache of their own, so what they cache never
     // changes what recorded threads find in the global cache.
     if (SkRecordReplayInIsolatedDraw()) {
-        static auto* recordReplayIsolatedCache =
-                new SkStrikeCache(SkStrikeCache::RecordReplayIsolated());
-        return recordReplayIsolatedCache;
+        return RecordReplayIsolatedStrikeCache();
     }
 #if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     static thread_local auto* cache = new SkStrikeCache;
@@ -44,6 +42,11 @@ SkStrikeCache* SkStrikeCache::GlobalStrikeCache() {
     static auto* cache = new SkStrikeCache;
     return cache;
 #endif
+}
+
+SkStrikeCache* SkStrikeCache::RecordReplayIsolatedStrikeCache() {
+    static auto* cache = new SkStrikeCache(SkStrikeCache::RecordReplayIsolated());
+    return cache;
 }
 
 auto SkStrikeCache::findOrCreateStrike(const SkStrikeSpec& strikeSpec) -> sk_sp<SkStrike> {

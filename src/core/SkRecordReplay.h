@@ -40,8 +40,8 @@ extern void SkRecordReplayDisallowedIdNote(const char* what, const void* address
 // own: an ID it took from a shared counter would be given again to an object
 // a recorded thread creates later, and some of that code (replay-only
 // commands, unordered tasks) doesn't run at the same points when recording
-// and replaying. Isolated draws, which run only when replaying, have a range
-// apart from the rest of that code, whose IDs would otherwise differ between
+// and replaying. Isolated draws, which run at different points in each mode,
+// have a range apart from the rest of that code, whose IDs would otherwise differ between
 // recording and replaying once a draw ran. Both count down, isolated draws
 // from the largest value and other code from half of it, while shared
 // counters count up, so they would only meet where a counter wraps. Takes

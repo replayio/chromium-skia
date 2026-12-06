@@ -46,6 +46,8 @@ public:
     explicit SkStrikeCache(RecordReplayIsolated) : fLock(nullptr) {}
 
     static SkStrikeCache* GlobalStrikeCache();
+    // The cache GlobalStrikeCache() returns in Replay's isolated draws.
+    static SkStrikeCache* RecordReplayIsolatedStrikeCache();
 
     sk_sp<SkStrike> findStrike(const SkDescriptor& desc) SK_EXCLUDES(fLock);
 

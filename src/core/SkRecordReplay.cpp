@@ -7,6 +7,7 @@
 
 #include "include/private/SkOnce.h"
 #include "SkRecordReplay.h"
+#include "src/core/SkStrikeCache.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -190,6 +191,15 @@ void SkRecordReplayBeginIsolatedDraw() {
 }
 
 void SkRecordReplayEndIsolatedDraw() {
+  // Strikes keep their typefaces alive, so a strike an isolated draw made
+  // would decide when, and on which thread, a typeface is destroyed, which a
+  // run that didn't draw would decide differently (and FreeType typefaces take
+  // a recorded lock when destroyed). The isolated cache is emptied when a
+  // thread's outermost isolated draw ends, while what the draw drew from still
+  // holds the typefaces. Glyphs are made again by each draw.
+  if (gRecordReplayIsolatedDrawDepth == 1) {
+    SkStrikeCache::RecordReplayIsolatedStrikeCache()->purgeAll();
+  }
   gRecordReplayIsolatedDrawDepth--;
 }
 
