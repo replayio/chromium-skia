@@ -29,6 +29,12 @@ using namespace sktext;
 #include "src/core/SkRecordReplay.h"
 
 SkStrikeCache* SkStrikeCache::GlobalStrikeCache() {
+    // Replay's isolated draws, which run with recorded events disallowed, find
+    // and make glyphs in a cache of their own, so what they cache never
+    // changes what recorded threads find in the global cache.
+    if (SkRecordReplayInIsolatedDraw()) {
+        return RecordReplayIsolatedStrikeCache();
+    }
 #if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     static thread_local auto* cache = new SkStrikeCache;
     return cache;
@@ -36,6 +42,11 @@ SkStrikeCache* SkStrikeCache::GlobalStrikeCache() {
     static auto* cache = new SkStrikeCache;
     return cache;
 #endif
+}
+
+SkStrikeCache* SkStrikeCache::RecordReplayIsolatedStrikeCache() {
+    static auto* cache = new SkStrikeCache(SkStrikeCache::RecordReplayIsolated());
+    return cache;
 }
 
 auto SkStrikeCache::findOrCreateStrike(const SkStrikeSpec& strikeSpec) -> sk_sp<SkStrike> {

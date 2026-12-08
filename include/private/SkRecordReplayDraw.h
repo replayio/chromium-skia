@@ -10,10 +10,11 @@
 
 #include "include/core/SkTypes.h"
 
-// Replay draws a compositor frame in-process, on the compositor thread and with
-// recorded events disallowed, only when the recorder asks for its pixels
-// (components/viz/service/display/record_replay_render.cc in Chromium). Caches
-// that recorded threads share are kept apart from such draws, so drawing or not
+// Draws that run with recorded events disallowed and only in one mode, or at
+// different points in each: replay's in-process draws of compositor frames
+// (components/viz/service/display/record_replay_render.cc in Chromium) and
+// event-free tile raster (cc/paint/record_replay_raster_notes.h). Caches that
+// recorded threads share are kept apart from such draws, so drawing or not
 // never changes what recorded threads find in them.
 SK_API void SkRecordReplayBeginIsolatedDraw();
 SK_API void SkRecordReplayEndIsolatedDraw();
