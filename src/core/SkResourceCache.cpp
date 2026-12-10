@@ -42,7 +42,7 @@ static inline bool SkShouldPostMessageToBus(
     // SkResourceCache is typically used as a singleton and we don't label Inboxes so all messages
     // go to all inboxes.
     SkRecordReplayAssert(
-            "[RUN-593-1801] SkShouldPostMessageToBus %u %llu", inboxId, message.fSharedID);
+            "SkShouldPostMessageToBus %u %llu", inboxId, message.fSharedID);
     return true;
 }
 
@@ -143,7 +143,7 @@ bool SkResourceCache::find(const Key& key, FindVisitor visitor, void* context) {
     this->checkMessages();
 
     auto found = fHash->find(key);
-    SkRecordReplayAssert("[RUN-593] SkResourceCache::find %d", !!found);
+    SkRecordReplayAssert("SkResourceCache::find %d", !!found);
     if (found) {
         Rec* rec = *found;
         if (visitor(*rec, context)) {
@@ -193,7 +193,7 @@ void SkResourceCache::add(Rec* rec, void* payload) {
 
     // https://linear.app/replay/issue/RUN-593
     SkRecordReplayAssert(
-        "[RUN-593] SkResourceCache::add %llu %s", rec->bytesUsed(), rec->getCategory());
+        "SkResourceCache::add %llu %s", rec->bytesUsed(), rec->getCategory());
 
     if (gDumpCacheTransactions) {
         SkString bytesStr, totalStr;
@@ -214,7 +214,7 @@ void SkResourceCache::remove(Rec* rec) {
 
     // https://linear.app/replay/issue/RUN-593
     SkRecordReplayAssert(
-            "[RUN-593] SkResourceCache::remove %d %s", rec->bytesUsed(), rec->getCategory());
+            "SkResourceCache::remove %d %s", rec->bytesUsed(), rec->getCategory());
 
     this->release(rec);
     fHash->remove(rec->getKey());
@@ -269,7 +269,7 @@ static int gPurgeHitCounter;
 #endif
 
 void SkResourceCache::purgeSharedID(uint64_t sharedID) {
-    SkRecordReplayAssert("[RUN-593-1783] SkResourceCache::purgeSharedID A %llu", sharedID);
+    SkRecordReplayAssert("SkResourceCache::purgeSharedID.A %llu", sharedID);
     if (0 == sharedID) {
         return;
     }
@@ -283,7 +283,7 @@ void SkResourceCache::purgeSharedID(uint64_t sharedID) {
     Rec* rec = fTail;
     while (rec) {
         Rec* prev = rec->fPrev;
-        SkRecordReplayAssert("[RUN-593-1783] SkResourceCache::purgeSharedID B %llu %d %d",
+        SkRecordReplayAssert("SkResourceCache::purgeSharedID.B %llu %d %d",
                              sharedID,
                              rec->getKey().getSharedID() == sharedID,
                              rec->canBePurged());
@@ -300,7 +300,7 @@ void SkResourceCache::purgeSharedID(uint64_t sharedID) {
         rec = prev;
     }
 
-    SkRecordReplayAssert("[RUN-593-1783] SkResourceCache::purgeSharedID C %llu", sharedID);
+    SkRecordReplayAssert("SkResourceCache::purgeSharedID.C %llu", sharedID);
 
 #ifdef SK_TRACK_PURGE_SHAREDID_HITRATE
     if (found) {
@@ -487,7 +487,7 @@ void SkResourceCache::checkMessages() {
     TArray<PurgeSharedIDMessage> msgs;
     fPurgeSharedIDInbox.poll(&msgs);
 
-    SkRecordReplayAssert("[RUN-593-1783] SkResourceCache::checkMessages %d", msgs.size());
+    SkRecordReplayAssert("SkResourceCache::checkMessages %d", msgs.size());
     for (int i = 0; i < msgs.size(); ++i) {
         this->purgeSharedID(msgs[i].fSharedID);
     }

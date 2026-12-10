@@ -319,7 +319,7 @@ bool SkBitmap::installPixels(const SkImageInfo& requestedInfo, void* pixels, siz
         this->reset();
         return false;
     }
-    SkRecordReplayAssert("[RUN-593-1824] SkBitmap::installPixels A %d %d",
+    SkRecordReplayAssert("SkBitmap::installPixels.A %d %d",
                          nullptr == pixels,
                          nullptr == releaseProc);
     if (nullptr == pixels) {

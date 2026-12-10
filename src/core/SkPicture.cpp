@@ -69,7 +69,7 @@ SkPicture::SkPicture(const SkRect& cull,
         , fRecord(std::move(record))
         , fDrawablePicts(std::move(drawablePicts))
         , fBBH(std::move(bbh)) {
-    SkRecordReplayAssert("[RUN-593-1863] SkPicture::fUniqueID %u", fUniqueID);
+    SkRecordReplayAssert("SkPicture::fUniqueID %u", fUniqueID);
 }
 
 SkPicture::~SkPicture() {

@@ -54,7 +54,7 @@ auto SkStrikeCache::findOrCreateStrike(const SkStrikeSpec& strikeSpec) -> sk_sp<
     sk_sp<SkStrike> strike = this->internalFindStrikeOrNull(strikeSpec.descriptor());
 
     // https://linear.app/replay/issue/RUN-845
-    SkRecordReplayAssert("SkStrikeCache::findOrCreateStrike #1 %u %d", strikeSpec.descriptor().getChecksum(), !!strike);
+    SkRecordReplayAssert("SkStrikeCache::findOrCreateStrike.1 %u %d", strikeSpec.descriptor().getChecksum(), !!strike);
 
     if (strike == nullptr) {
         strike = this->internalCreateStrike(strikeSpec);

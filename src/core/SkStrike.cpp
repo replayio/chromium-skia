@@ -366,7 +366,7 @@ SkGlyphDigest SkStrike::digestFor(ActionType actionType, SkPackedGlyphID packedG
         digestPtr = this->addGlyphAndDigest(glyph);
 
         // https://linear.app/replay/issue/RUN-480
-        SkRecordReplayAssert("SkScalerCache::digest #2");
+        SkRecordReplayAssert("SkScalerCache::digest.2");
     }
 
     digestPtr->setActionFor(actionType, glyph, this);

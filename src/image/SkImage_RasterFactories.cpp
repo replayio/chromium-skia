@@ -72,7 +72,7 @@ static bool valid_args(const SkImageInfo& info, size_t rowBytes, size_t* minSize
 
 namespace SkImages {
 sk_sp<SkImage> RasterFromBitmap(const SkBitmap& bm) {
-    SkRecordReplayAssert("[RUN-593-1863] SkImage::MakeFromBitmap %d", !!bm.pixelRef());
+    SkRecordReplayAssert("SkImage::MakeFromBitmap %d", !!bm.pixelRef());
     if (!bm.pixelRef()) {
         return nullptr;
     }

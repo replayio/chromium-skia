@@ -158,9 +158,9 @@ static uint32_t next_id() {
     // A replay gives each the number it got when recording.
     if (SkRecordReplayIsRecordingOrReplaying() && !SkRecordReplayAreEventsDisallowed() &&
         !SkRecordReplayHasDivergedFromRecording()) {
-        id = (uint32_t)SkRecordReplayValue("SkTextBlob id", id);
+        id = (uint32_t)SkRecordReplayValue("SkTextBlob.id", id);
     }
-    SkRecordReplayAssert("[RUN-593-1969] SkTextBlob/next_id %d", id);
+    SkRecordReplayAssert("SkTextBlob/next_id %d", id);
     return id;
 }
 
@@ -944,7 +944,7 @@ int get_glyph_run_intercepts(const sktext::GlyphRun& glyphRun,
 
 int SkTextBlob::getIntercepts(const SkScalar bounds[2], SkScalar intervals[],
                               const SkPaint* paint) const {
-    SkRecordReplayAssert("[RUN-757] SkTextBlob::getIntercepts Start %.2f %.2f",
+    SkRecordReplayAssert("SkTextBlob::getIntercepts.Start %.2f %.2f",
                          bounds[0], bounds[1]);
 
     std::optional<SkPaint> defaultPaint;
@@ -965,7 +965,7 @@ int SkTextBlob::getIntercepts(const SkScalar bounds[2], SkScalar intervals[],
         }
     }
 
-    SkRecordReplayAssert("[RUN-757] SkTextBlob::getIntercepts Done");
+    SkRecordReplayAssert("SkTextBlob::getIntercepts.Done");
 
     return intervalCount;
 }

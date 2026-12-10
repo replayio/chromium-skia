@@ -59,7 +59,7 @@ using namespace skia_private;
 SkTypeface::SkTypeface(const SkFontStyle& style, bool isFixedPitch)
     : fUniqueID(SkTypefaceCache::NewTypefaceID()), fStyle(style), fIsFixedPitch(isFixedPitch)
 {
-    SkRecordReplayAssert("[RUN-593-1969] SkTypeface::SkTypeface %u", fUniqueID);
+    SkRecordReplayAssert("SkTypeface::SkTypeface %u", fUniqueID);
 }
 
 SkTypeface::~SkTypeface() { }

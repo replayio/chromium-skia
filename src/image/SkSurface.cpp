@@ -73,7 +73,7 @@ SkSurface::SkSurface(const SkImageInfo& info, const SkSurfaceProps* props)
 uint32_t SkSurface::generationID() {
     if (0 == fGenerationID) {
         fGenerationID = asSB(this)->newGenerationID();
-        SkRecordReplayAssert("[RUN-593-1969] SkSurface::generationID %u", fGenerationID);
+        SkRecordReplayAssert("SkSurface::generationID %u", fGenerationID);
     }
     return fGenerationID;
 }
