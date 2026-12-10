@@ -254,7 +254,7 @@ void SkFont::getWidthsBounds(SkSpan<const SkGlyphID> glyphIDs,
 
     for (int i = 0; i < count; i++) {
       // https://linear.app/replay/issue/RUN-480
-      SkRecordReplayAssert("SkFont::getWidthsBounds #1 %d %d", i, glyphIDs[i]);
+      SkRecordReplayAssert("SkFont::getWidthsBounds.1 %d %d", i, glyphIDs[i]);
     }
 
     auto [strikeSpec, strikeToSourceScale] = SkStrikeSpec::MakeCanonicalized(*this, paint);

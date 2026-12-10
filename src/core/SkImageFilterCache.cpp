@@ -156,7 +156,7 @@ private:
                 queued.swap(*gRecordReplayQueuedPurges);
             }
         }
-        size_t count = SkRecordReplayValue("CacheImpl::recordReplayPurgeQueued count",
+        size_t count = SkRecordReplayValue("CacheImpl::recordReplayPurgeQueued.count",
                                            queued.size());
         if (!count) {
             return;
@@ -164,7 +164,7 @@ private:
         THashSet<uint32_t> ids;
         for (size_t i = 0; i < count; i++) {
             ids.add(static_cast<uint32_t>(
-                    SkRecordReplayValue("CacheImpl::recordReplayPurgeQueued id",
+                    SkRecordReplayValue("CacheImpl::recordReplayPurgeQueued.id",
                                         i < queued.size() ? queued[i] : 0)));
         }
         // A replayed filter can still be alive when the recording's was purged, but nothing

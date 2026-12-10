@@ -1544,7 +1544,7 @@ bool SkScalerContext_DW::generateDWMetrics(const SkGlyph& glyph,
                                            DWRITE_TEXTURE_TYPE textureType,
                                            SkRect* bounds)
 {
-    SkRecordReplayAssert("[RUN-2058] SkScalerContext_DW::getBoundingBox");
+    SkRecordReplayAssert("SkScalerContext_DW::getBoundingBox");
 
     DWriteFontTypeface* typeface = this->getDWriteTypeface();
 
@@ -1602,7 +1602,7 @@ bool SkScalerContext_DW::generateDWMetrics(const SkGlyph& glyph,
         }
     }
 
-    SkRecordReplayAssert("[RUN-2058] SkScalerContext_DW::getBoundingBox #1");
+    SkRecordReplayAssert("SkScalerContext_DW::getBoundingBox.1");
 
     RECT bbox;
     {
@@ -1611,7 +1611,7 @@ bool SkScalerContext_DW::generateDWMetrics(const SkGlyph& glyph,
              "Could not get texture bounds.");
     }
 
-    SkRecordReplayAssert("[RUN-2058] SkScalerContext_DW::getBoundingBox Done");
+    SkRecordReplayAssert("SkScalerContext_DW::getBoundingBox.Done");
 
     // GetAlphaTextureBounds succeeds but sometimes returns empty bounds like
     // { 0x80000000, 0x80000000, 0x80000000, 0x80000000 }

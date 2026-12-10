@@ -48,7 +48,7 @@ public:
 
     void acquire() SK_ACQUIRE() {
         if (fOrderedLockId) {
-          SkRecordReplayIsolatedDrawAssert("ordered SkMutex", __builtin_return_address(0));
+          SkRecordReplayIsolatedDrawAssert("ordered.SkMutex", __builtin_return_address(0));
           SkRecordReplayOrderedLock(fOrderedLockId);
         } else {
           fSemaphore.wait();

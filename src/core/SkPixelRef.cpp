@@ -95,7 +95,7 @@ uint32_t SkPixelRef::getGenerationID() const {
         // if we got here via the else path (pretty unlikely, but possible).
     }
 
-    SkRecordReplayAssert("[RUN-593-1863] SkPixelRef::getGenerationID %u", id);
+    SkRecordReplayAssert("SkPixelRef::getGenerationID %u", id);
 
     return id & ~1u;  // Mask off bottom unique bit.
 }

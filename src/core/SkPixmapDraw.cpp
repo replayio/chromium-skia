@@ -33,7 +33,7 @@ bool SkPixmap::scalePixels(const SkPixmap& actualDst, const SkSamplingOptions& s
              dst = actualDst;
 
     SkRecordReplayAssert(
-            "[RUN-593-1824] SkPixmap::scalePixels %d %d",
+            "SkPixmap::scalePixels %d %d",
             src.width() <= 0 || src.height() <= 0 || dst.width() <= 0 || dst.height() <= 0,
             src.width() == dst.width() && src.height() == dst.height());
 

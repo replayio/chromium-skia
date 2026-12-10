@@ -1344,7 +1344,7 @@ static void generate_descriptor(const SkScalerContextRec& rec,
                                 const SkBinaryWriteBuffer& effectBuffer,
                                 SkDescriptor* desc) {
     // https://linear.app/replay/issue/RUN-845
-    SkRecordReplayAssert("[RUN-845] generate_descriptor %u %.2f %.2f %.2f Post2x2 %.2f %.2f %.2f %.2f %.2f %.2f Foreground %u %u %.2f %.2f",
+    SkRecordReplayAssert("generate_descriptor.Post2x2.Foreground %u %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %u %u %.2f %.2f",
                          rec.fTypefaceID, rec.fTextSize, rec.fPreScaleX, rec.fPreSkewX,
                          rec.fPost2x2[0][0], rec.fPost2x2[0][1], rec.fPost2x2[1][0], rec.fPost2x2[1][1], rec.fFrameWidth, rec.fMiterLimit,
                          rec.fForegroundColor,
