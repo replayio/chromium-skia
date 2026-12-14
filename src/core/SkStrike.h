@@ -191,6 +191,20 @@ private:
     // Maps from a glyphIndex to a glyph
     std::vector<SkGlyph*> fGlyphForIndex SK_GUARDED_BY(fStrikeLock);
 
+    // Set on the strikes of Replay's isolated strike cache, see
+    // SkStrikeCache::recordReplayCreateIsolatedStrike(). The weak reference is
+    // released after fScalerContext, which uses the typeface, is destroyed.
+    struct RecordReplayWeakTypeface {
+        const SkTypeface* fTypeface = nullptr;
+        ~RecordReplayWeakTypeface() {
+            if (fTypeface) {
+                fTypeface->weak_unref();
+            }
+        }
+    };
+    RecordReplayWeakTypeface fRecordReplayWeakTypeface;
+    bool fRecordReplayHasEffects = false;
+
     // Context that corresponds to the glyph information in this strike.
     const std::unique_ptr<SkScalerContext> fScalerContext SK_GUARDED_BY(fStrikeLock);
 

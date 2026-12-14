@@ -43,11 +43,18 @@ public:
     SkStrikeCache() : fLock("SkStrikeCache.fLock") {}
     // A cache for Replay's isolated draws, whose lock isn't recorded.
     struct RecordReplayIsolated {};
-    explicit SkStrikeCache(RecordReplayIsolated) : fLock(nullptr) {}
+    explicit SkStrikeCache(RecordReplayIsolated)
+            : fRecordReplayIsolated(true), fLock(nullptr) {}
 
     static SkStrikeCache* GlobalStrikeCache();
     // The cache GlobalStrikeCache() returns in Replay's isolated draws.
     static SkStrikeCache* RecordReplayIsolatedStrikeCache();
+    // Empties that cache, or drops only |typeface|'s strikes from it. Can be called
+    // with recorded events allowed.
+    static void RecordReplayPurgeIsolatedStrikes(const SkTypeface* typeface = nullptr);
+    // Drops the strikes made with a path effect or a mask filter from that cache,
+    // when a thread's outermost isolated draw ends.
+    void recordReplayPurgeStrikesWithEffects() SK_EXCLUDES(fLock);
 
     sk_sp<SkStrike> findStrike(const SkDescriptor& desc) SK_EXCLUDES(fLock);
 
@@ -88,6 +95,14 @@ private:
             SkFontMetrics* maybeMetrics = nullptr,
             std::unique_ptr<SkStrikePinner> = nullptr) SK_REQUIRES(fLock);
 
+    sk_sp<SkStrike> recordReplayCreateIsolatedStrike(
+            const SkStrikeSpec& strikeSpec,
+            std::unique_ptr<SkScalerContext> scaler,
+            SkFontMetrics* maybeMetrics,
+            std::unique_ptr<SkStrikePinner>) SK_REQUIRES(fLock);
+    template <typename Predicate>
+    void recordReplayRemoveStrikes(Predicate shouldRemove) SK_REQUIRES(fLock);
+
     // The following methods can only be called when mutex is already held.
     void internalRemoveStrike(SkStrike* strike) SK_REQUIRES(fLock);
     void internalAttachToHead(sk_sp<SkStrike> strike) SK_REQUIRES(fLock);
@@ -101,6 +116,9 @@ private:
     void validate() const SK_REQUIRES(fLock);
 
     void forEachStrike(std::function<void(const SkStrike&)> visitor) const SK_EXCLUDES(fLock);
+
+    const bool fRecordReplayIsolated = false;
+    bool fRecordReplayHasStrikesWithEffects SK_GUARDED_BY(fLock) = false;
 
     mutable SkMutex fLock;
     SkStrike* fHead SK_GUARDED_BY(fLock) {nullptr};

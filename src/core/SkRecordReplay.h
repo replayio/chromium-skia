@@ -28,6 +28,17 @@ extern bool SkRecordReplayAreEventsDisallowedByDriver();
 // Whether this thread is in a draw started by SkRecordReplayBeginIsolatedDraw().
 extern bool SkRecordReplayInIsolatedDraw();
 
+// Work on the caches of isolated draws that a recorded thread does outside of
+// one. Runs with recorded events disallowed, like the draws, because what those
+// caches hold differs between recording and replaying.
+class SkRecordReplayAutoIsolatedWork {
+public:
+    explicit SkRecordReplayAutoIsolatedWork(const char* label);
+    ~SkRecordReplayAutoIsolatedWork();
+    SkRecordReplayAutoIsolatedWork(const SkRecordReplayAutoIsolatedWork&) = delete;
+    SkRecordReplayAutoIsolatedWork& operator=(const SkRecordReplayAutoIsolatedWork&) = delete;
+};
+
 // Checks of what isolated draws touch, enabled by
 // RECORD_REPLAY_ISOLATED_DRAW_ASSERTS: the first fails (prints |what| and
 // aborts) in an isolated draw, the second only prints |what| outside one.

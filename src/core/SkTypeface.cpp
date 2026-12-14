@@ -26,6 +26,7 @@
 #include "src/core/SkFontPriv.h"
 #include "src/core/SkNoDestructor.h"
 #include "src/core/SkScalerContext.h"
+#include "src/core/SkStrikeCache.h"
 #include "src/core/SkTypefaceCache.h"
 #include "src/core/SkUTF.h"
 #include "src/sfnt/SkOTTable_OS_2.h"
@@ -63,6 +64,15 @@ SkTypeface::SkTypeface(const SkFontStyle& style, bool isFixedPitch)
 }
 
 SkTypeface::~SkTypeface() { }
+
+void SkTypeface::weak_dispose() const {
+    // The last reference is gone, and the destructor runs next, on this thread.
+    // Replay's isolated strike cache refers to the typeface without owning it.
+    if (fRecordReplayHasIsolatedStrikes.load(std::memory_order_relaxed)) {
+        SkStrikeCache::RecordReplayPurgeIsolatedStrikes(this);
+    }
+    INHERITED::weak_dispose();
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 
