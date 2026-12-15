@@ -159,6 +159,10 @@ auto SkStrikeCache::internalCreateStrike(
         SkFontMetrics* maybeMetrics,
         std::unique_ptr<SkStrikePinner> pinner) -> sk_sp<SkStrike> {
     if (fRecordReplayIsolated) {
+        // Strikes with effects are made by recordReplayFindOrCreateDrawStrike(). The only
+        // other caller, createStrike(), serves the remote glyph cache, which isolated draws
+        // don't use.
+        SkASSERT(!strikeSpec.descriptor().findEntry(kEffects_SkDescriptorTag, nullptr));
         auto strike =
                 this->recordReplayMakeIsolatedStrike(strikeSpec, maybeMetrics, std::move(pinner));
         this->internalAttachToHead(strike);
@@ -202,9 +206,12 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayMakeIsolatedStrike(
 // pictures, whose lifetime a cached strike would decide, and that can't drop their
 // strikes when they die. So strikes made with them aren't shared between threads:
 // a thread's isolated draws keep them in this list, so that a draw's glyph runs share
-// them, until its outermost isolated draw ends. The draw still holds its fonts then,
-// so releasing them doesn't destroy a typeface.
+// them, until its outermost isolated draw ends. The draw still holds its fonts and
+// paints then, and while it draws, so releasing them doesn't destroy a typeface or an
+// effect. The oldest are released early to keep the list within a budget of its own.
 static thread_local std::vector<sk_sp<SkStrike>>* tRecordReplayDrawStrikes;
+static constexpr size_t kRecordReplayMaxDrawStrikes = 16;
+static constexpr size_t kRecordReplayMaxDrawStrikeBytes = 256 * 1024;
 
 sk_sp<SkStrike> SkStrikeCache::recordReplayFindOrCreateDrawStrike(const SkStrikeSpec& strikeSpec) {
     if (!tRecordReplayDrawStrikes) {
@@ -215,6 +222,24 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayFindOrCreateDrawStrike(const SkStrike
             return strike;
         }
     }
+    // A strike's memory use is updated under fLock. The strikes are released after
+    // unlocking it, as the effects they hold could release a typeface whose
+    // weak_dispose() takes fLock.
+    size_t released = 0;
+    {
+        SkAutoMutexExclusive ac(fLock);
+        size_t bytes = 0;
+        for (const sk_sp<SkStrike>& strike : *tRecordReplayDrawStrikes) {
+            bytes += strike->fMemoryUsed;
+        }
+        while (released < tRecordReplayDrawStrikes->size() &&
+               (tRecordReplayDrawStrikes->size() - released >= kRecordReplayMaxDrawStrikes ||
+                bytes > kRecordReplayMaxDrawStrikeBytes)) {
+            bytes -= (*tRecordReplayDrawStrikes)[released++]->fMemoryUsed;
+        }
+    }
+    tRecordReplayDrawStrikes->erase(tRecordReplayDrawStrikes->begin(),
+                                    tRecordReplayDrawStrikes->begin() + released);
     sk_sp<SkStrike> strike = this->recordReplayMakeIsolatedStrike(strikeSpec, nullptr, nullptr);
     // Not in the cache's list, so its memory isn't counted in the cache's total.
     strike->fRemoved = true;
