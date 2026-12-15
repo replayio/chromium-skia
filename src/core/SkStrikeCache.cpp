@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 class SkScalerContext;
 struct SkFontMetrics;
@@ -189,28 +190,58 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayCreateIsolatedStrike(
                                        std::move(pinner));
     // A path effect or mask filter (a blurred text shadow, say) can hold images and
     // pictures, whose lifetime a cached strike would decide, and that can't drop
-    // their strikes when they die. Destroying one under fLock could also release a
-    // typeface whose weak_dispose() takes fLock again. So such a strike is never
-    // cached, and dies with the draw that made it.
+    // their strikes when they die. Such strikes are kept only until the end of the
+    // draw, see recordReplayPurgeStrikesWithEffects().
     if (effects.fPathEffect || effects.fMaskFilter) {
-        strike->fRemoved = true;
-        return strike;
+        fRecordReplayHasStrikesWithEffects = true;
     }
     this->internalAttachToHead(strike);
     return strike;
 }
 
-void SkStrikeCache::recordReplayPurgeTypeface(SkTypefaceID typefaceID) {
-    SkAutoMutexExclusive ac(fLock);
+template <typename Predicate>
+void SkStrikeCache::recordReplayUnlinkStrikes(Predicate shouldRemove,
+                                              std::vector<sk_sp<SkStrike>>* removed) {
     SkStrike* strike = fHead;
     while (strike != nullptr) {
         SkStrike* next = strike->fNext;
-        const auto* rec = static_cast<const SkScalerContextRec*>(
-                strike->getDescriptor().findEntry(kRec_SkDescriptorTag, nullptr));
-        if (rec->fTypefaceID == typefaceID) {
+        if (shouldRemove(*strike)) {
+            removed->push_back(sk_ref_sp(strike));
             this->internalRemoveStrike(strike);
         }
         strike = next;
+    }
+}
+
+// The purges below release the strikes they unlink after unlocking fLock, as
+// |removed| is declared before the lock: destroying a strike can release the last
+// reference to a typeface, through its effects or its glyphs' drawables, and that
+// typeface's weak_dispose() takes fLock again.
+
+void SkStrikeCache::recordReplayPurgeTypeface(SkTypefaceID typefaceID) {
+    std::vector<sk_sp<SkStrike>> removed;
+    SkAutoMutexExclusive ac(fLock);
+    this->recordReplayUnlinkStrikes(
+            [typefaceID](const SkStrike& strike) {
+                const auto* rec = static_cast<const SkScalerContextRec*>(
+                        strike.getDescriptor().findEntry(kRec_SkDescriptorTag, nullptr));
+                return rec->fTypefaceID == typefaceID;
+            },
+            &removed);
+}
+
+void SkStrikeCache::recordReplayPurgeStrikesWithEffects() {
+    std::vector<sk_sp<SkStrike>> removed;
+    SkAutoMutexExclusive ac(fLock);
+    if (fRecordReplayHasStrikesWithEffects) {
+        fRecordReplayHasStrikesWithEffects = false;
+        // A strike's descriptor has an effects entry when it was made with effects.
+        this->recordReplayUnlinkStrikes(
+                [](const SkStrike& strike) {
+                    return strike.getDescriptor().findEntry(kEffects_SkDescriptorTag, nullptr) !=
+                           nullptr;
+                },
+                &removed);
     }
 }
 

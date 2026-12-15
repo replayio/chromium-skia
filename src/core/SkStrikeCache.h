@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <vector>
 
 class SkDescriptor;
 class SkStrikeSpec;
@@ -53,6 +54,9 @@ public:
     static SkStrikeCache* RecordReplayIsolatedStrikeCache();
     // Drops the strikes of the typeface with |typefaceID| from that cache.
     void recordReplayPurgeTypeface(SkTypefaceID typefaceID) SK_EXCLUDES(fLock);
+    // Drops the strikes made with a path effect or a mask filter from that cache,
+    // when a thread's outermost isolated draw ends.
+    void recordReplayPurgeStrikesWithEffects() SK_EXCLUDES(fLock);
 
     sk_sp<SkStrike> findStrike(const SkDescriptor& desc) SK_EXCLUDES(fLock);
 
@@ -98,6 +102,9 @@ private:
             std::unique_ptr<SkScalerContext> scaler,
             SkFontMetrics* maybeMetrics,
             std::unique_ptr<SkStrikePinner>) SK_REQUIRES(fLock);
+    template <typename Predicate>
+    void recordReplayUnlinkStrikes(Predicate shouldRemove,
+                                   std::vector<sk_sp<SkStrike>>* removed) SK_REQUIRES(fLock);
 
     // The following methods can only be called when mutex is already held.
     void internalRemoveStrike(SkStrike* strike) SK_REQUIRES(fLock);
@@ -114,6 +121,7 @@ private:
     void forEachStrike(std::function<void(const SkStrike&)> visitor) const SK_EXCLUDES(fLock);
 
     const bool fRecordReplayIsolated = false;
+    bool fRecordReplayHasStrikesWithEffects SK_GUARDED_BY(fLock) = false;
 
     mutable SkMutex fLock;
     SkStrike* fHead SK_GUARDED_BY(fLock) {nullptr};
