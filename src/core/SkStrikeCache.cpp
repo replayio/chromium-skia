@@ -210,8 +210,10 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayMakeIsolatedStrike(
 // draws, so releasing a strike before then destroys no typeface. It can destroy an
 // effect the draw made during playback, such as cc::DrawLooper's blur mask filters,
 // but those hold nothing recorded. Effects whose lifetime matters are held by the
-// record. The least recently used strikes are released early to keep the list within
-// a budget of its own.
+// record. The least recently used strikes are released early to bring the list back
+// within a budget of its own. The budget is a target for eviction rather than a hard
+// bound: the strike a lookup returns is always kept, even if it alone is over the byte
+// target, and glyph runs grow strikes between lookups.
 static thread_local std::vector<sk_sp<SkStrike>>* tRecordReplayDrawStrikes;
 static constexpr size_t kRecordReplayMaxDrawStrikes = 16;
 static constexpr size_t kRecordReplayMaxDrawStrikeBytes = 256 * 1024;
@@ -235,10 +237,10 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayFindOrCreateDrawStrike(const SkStrike
     }
     sk_sp<SkStrike> strike = strikes.back();
 
-    // The budget is checked on every lookup, as strikes grow while glyph runs draw
-    // with them. A strike's memory use is updated under fLock. The strikes are
-    // released after unlocking it, as the effects they hold could release a typeface
-    // whose weak_dispose() takes fLock.
+    // The budget is checked on every lookup, hits included, as strikes grow while glyph
+    // runs draw with them. A strike's memory use is updated under fLock. The strikes are
+    // released after unlocking it, as the effects they hold could release a typeface whose
+    // weak_dispose() takes fLock.
     size_t released = 0;
     {
         SkAutoMutexExclusive ac(fLock);
