@@ -206,9 +206,12 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayMakeIsolatedStrike(
 // pictures, whose lifetime a cached strike would decide, and that can't drop their
 // strikes when they die. So strikes made with them aren't shared between threads:
 // a thread's isolated draws keep them in this list, so that a draw's glyph runs share
-// them, until its outermost isolated draw ends. The draw still holds its fonts and
-// paints then, and while it draws, so releasing them doesn't destroy a typeface or an
-// effect. The oldest are released early to keep the list within a budget of its own.
+// them, until its outermost isolated draw ends. The draw holds its fonts while it
+// draws, so releasing a strike before then destroys no typeface. It can destroy an
+// effect the draw made during playback, such as cc::DrawLooper's blur mask filters,
+// but those hold nothing recorded. Effects whose lifetime matters are held by the
+// record. The least recently used strikes are released early to keep the list within
+// a budget of its own.
 static thread_local std::vector<sk_sp<SkStrike>>* tRecordReplayDrawStrikes;
 static constexpr size_t kRecordReplayMaxDrawStrikes = 16;
 static constexpr size_t kRecordReplayMaxDrawStrikeBytes = 256 * 1024;
@@ -217,33 +220,39 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayFindOrCreateDrawStrike(const SkStrike
     if (!tRecordReplayDrawStrikes) {
         tRecordReplayDrawStrikes = new std::vector<sk_sp<SkStrike>>;
     }
-    for (const sk_sp<SkStrike>& strike : *tRecordReplayDrawStrikes) {
-        if (strike->getDescriptor() == strikeSpec.descriptor()) {
-            return strike;
-        }
+    std::vector<sk_sp<SkStrike>>& strikes = *tRecordReplayDrawStrikes;
+    auto found = std::find_if(strikes.begin(), strikes.end(), [&](const sk_sp<SkStrike>& strike) {
+        return strike->getDescriptor() == strikeSpec.descriptor();
+    });
+    if (found != strikes.end()) {
+        std::rotate(found, found + 1, strikes.end());
+    } else {
+        sk_sp<SkStrike> strike =
+                this->recordReplayMakeIsolatedStrike(strikeSpec, nullptr, nullptr);
+        // Not in the cache's list, so its memory isn't counted in the cache's total.
+        strike->fRemoved = true;
+        strikes.push_back(std::move(strike));
     }
-    // A strike's memory use is updated under fLock. The strikes are released after
-    // unlocking it, as the effects they hold could release a typeface whose
-    // weak_dispose() takes fLock.
+    sk_sp<SkStrike> strike = strikes.back();
+
+    // The budget is checked on every lookup, as strikes grow while glyph runs draw
+    // with them. A strike's memory use is updated under fLock. The strikes are
+    // released after unlocking it, as the effects they hold could release a typeface
+    // whose weak_dispose() takes fLock.
     size_t released = 0;
     {
         SkAutoMutexExclusive ac(fLock);
         size_t bytes = 0;
-        for (const sk_sp<SkStrike>& strike : *tRecordReplayDrawStrikes) {
-            bytes += strike->fMemoryUsed;
+        for (const sk_sp<SkStrike>& s : strikes) {
+            bytes += s->fMemoryUsed;
         }
-        while (released < tRecordReplayDrawStrikes->size() &&
-               (tRecordReplayDrawStrikes->size() - released >= kRecordReplayMaxDrawStrikes ||
+        while (released + 1 < strikes.size() &&
+               (strikes.size() - released > kRecordReplayMaxDrawStrikes ||
                 bytes > kRecordReplayMaxDrawStrikeBytes)) {
-            bytes -= (*tRecordReplayDrawStrikes)[released++]->fMemoryUsed;
+            bytes -= strikes[released++]->fMemoryUsed;
         }
     }
-    tRecordReplayDrawStrikes->erase(tRecordReplayDrawStrikes->begin(),
-                                    tRecordReplayDrawStrikes->begin() + released);
-    sk_sp<SkStrike> strike = this->recordReplayMakeIsolatedStrike(strikeSpec, nullptr, nullptr);
-    // Not in the cache's list, so its memory isn't counted in the cache's total.
-    strike->fRemoved = true;
-    tRecordReplayDrawStrikes->push_back(strike);
+    strikes.erase(strikes.begin(), strikes.begin() + released);
     return strike;
 }
 
