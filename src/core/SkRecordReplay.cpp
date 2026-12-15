@@ -5,6 +5,7 @@
  * found in the LICENSE file.
  */
 
+#include "include/core/SkTypeface.h"
 #include "include/private/SkOnce.h"
 #include "SkRecordReplay.h"
 #include "src/core/SkStrikeCache.h"
@@ -195,24 +196,18 @@ void SkRecordReplayBeginIsolatedDraw() {
 }
 
 void SkRecordReplayEndIsolatedDraw() {
-  if (gRecordReplayIsolatedDrawDepth == 1) {
-    SkStrikeCache::RecordReplayIsolatedStrikeCache()->recordReplayPurgeStrikesWithEffects();
-  }
   gRecordReplayIsolatedDrawDepth--;
 }
 
-SkRecordReplayAutoIsolatedWork::SkRecordReplayAutoIsolatedWork(const char* label) {
-  if (EnsureInitialized()) {
-    gRecordReplayBeginDisallowEventsWithLabel(label);
+void SkRecordReplayPurgeIsolatedStrikes(const SkTypeface& typeface) {
+  if (!EnsureInitialized()) {
+    return;
   }
+  gRecordReplayBeginDisallowEventsWithLabel("SkRecordReplayPurgeIsolatedStrikes");
   gRecordReplayIsolatedDrawDepth++;
-}
-
-SkRecordReplayAutoIsolatedWork::~SkRecordReplayAutoIsolatedWork() {
+  SkStrikeCache::RecordReplayIsolatedStrikeCache()->recordReplayPurgeTypeface(typeface.uniqueID());
   gRecordReplayIsolatedDrawDepth--;
-  if (EnsureInitialized()) {
-    gRecordReplayEndDisallowEvents();
-  }
+  gRecordReplayEndDisallowEvents();
 }
 
 bool SkRecordReplayInIsolatedDraw() {

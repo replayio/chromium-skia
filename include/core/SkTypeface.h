@@ -20,7 +20,6 @@
 #include "include/private/SkOnce.h"
 #include "include/private/SkWeakRefCnt.h"
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -443,10 +442,6 @@ protected:
     void weak_dispose() const override;
 
 private:
-    // Set once Replay's isolated strike cache has had a strike of this typeface.
-    mutable std::atomic<bool> fRecordReplayHasIsolatedStrikes{false};
-    friend class SkStrikeCache;  // fRecordReplayHasIsolatedStrikes
-
     /** Returns true if the typeface's glyph masks may refer to the foreground
      *  paint foreground color. This is needed to determine caching requirements. Usually true for
      *  typefaces that contain a COLR table.

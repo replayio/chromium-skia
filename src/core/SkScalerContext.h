@@ -297,6 +297,13 @@ public:
 
     SkTypeface* getTypeface() const { return &fTypeface; }
 
+    // Holds a weak reference to the typeface until this is destroyed, for Replay's
+    // isolated strike cache, see SkStrikeCache::recordReplayCreateIsolatedStrike().
+    void recordReplayHoldTypefaceWeakly() {
+        fTypeface.weak_ref();
+        fRecordReplayHoldsTypefaceWeakly = true;
+    }
+
     SkMask::Format getMaskFormat() const {
         return fRec.fMaskFormat;
     }
@@ -474,6 +481,9 @@ private:
     // if this is set, we draw the image from a path, rather than
     // calling generateImage.
     const bool fGenerateImageFromPath;
+
+    // In the padding after fGenerateImageFromPath, so no scaler context grows.
+    bool fRecordReplayHoldsTypefaceWeakly = false;
 
     void internalGetPath(SkGlyph&, SkArenaAlloc*, std::optional<GeneratedPath>&&);
     SkGlyph internalMakeGlyph(SkPackedGlyphID, SkMask::Format, SkArenaAlloc*);

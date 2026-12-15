@@ -70,11 +70,6 @@ size_t SkGraphics::GetFontCacheLimit() {
 }
 
 size_t SkGraphics::SetFontCacheLimit(size_t bytes) {
-    // Replay's isolated strike cache has the global cache's limits, and is purged with it.
-    if (SkRecordReplayIsRecordingOrReplaying()) {
-        SkRecordReplayAutoIsolatedWork isolated("SkGraphics::SetFontCacheLimit");
-        SkStrikeCache::RecordReplayIsolatedStrikeCache()->setCacheSizeLimit(bytes);
-    }
     return SkStrikeCache::GlobalStrikeCache()->setCacheSizeLimit(bytes);
 }
 
@@ -87,10 +82,6 @@ int SkGraphics::GetFontCacheCountLimit() {
 }
 
 int SkGraphics::SetFontCacheCountLimit(int count) {
-    if (SkRecordReplayIsRecordingOrReplaying()) {
-        SkRecordReplayAutoIsolatedWork isolated("SkGraphics::SetFontCacheCountLimit");
-        SkStrikeCache::RecordReplayIsolatedStrikeCache()->setCacheCountLimit(count);
-    }
     return SkStrikeCache::GlobalStrikeCache()->setCacheCountLimit(count);
 }
 
@@ -99,9 +90,6 @@ int SkGraphics::GetFontCacheCountUsed() {
 }
 
 void SkGraphics::PurgeFontCache() {
-    if (SkRecordReplayIsRecordingOrReplaying()) {
-        SkStrikeCache::RecordReplayPurgeIsolatedStrikes();
-    }
     SkStrikeCache::GlobalStrikeCache()->purgeAll();
     SkTypefaceCache::PurgeAll();
 }

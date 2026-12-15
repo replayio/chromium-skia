@@ -15,6 +15,7 @@
 #include "include/private/SkDebug.h"
 #include "include/private/SkMutex.h"
 #include "src/core/SkDescriptor.h"
+#include "src/core/SkScalerContext.h"
 #include "src/core/SkStrike.h"
 #include "src/core/SkStrikeSpec.h"
 
@@ -165,9 +166,10 @@ auto SkStrikeCache::internalCreateStrike(
 // The isolated cache keeps its strikes between draws, but a strike must not decide
 // when, or on which thread, its typeface is destroyed: what is cached depends on
 // which draws ran, which differs between recording and replaying, and a FreeType
-// typeface takes a recorded lock when destroyed. So these strikes hold only a weak
-// reference, and SkTypeface::weak_dispose() drops them at the typeface's last
-// unref, before its destructor runs at the same point as if nothing were cached.
+// typeface takes a recorded lock when destroyed. So these strikes hold their
+// typeface only weakly, through their scaler context, and SkTypeface::weak_dispose()
+// drops them at the typeface's last unref, so its destructor runs where it would
+// if nothing were cached.
 //
 // Every draw that uses a strike holds the typeface itself, through the font it
 // draws with, so no draw uses a strike that is dropped there. If one did, its
@@ -177,7 +179,7 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayCreateIsolatedStrike(
         std::unique_ptr<SkScalerContext> scaler,
         SkFontMetrics* maybeMetrics,
         std::unique_ptr<SkStrikePinner> pinner) {
-    const SkTypeface& typeface = strikeSpec.typeface();
+    scaler->recordReplayHoldTypefaceWeakly();
     const SkScalerContextEffects effects = scaler->getEffects();
     // Only GPU text reads a strike's spec, and isolated draws are drawn in software.
     auto strike = sk_make_sp<SkStrike>(this,
@@ -185,48 +187,30 @@ sk_sp<SkStrike> SkStrikeCache::recordReplayCreateIsolatedStrike(
                                        std::move(scaler),
                                        maybeMetrics,
                                        std::move(pinner));
-    typeface.weak_ref();
-    strike->fRecordReplayWeakTypeface.fTypeface = &typeface;
-    typeface.fRecordReplayHasIsolatedStrikes.store(true, std::memory_order_relaxed);
+    // A path effect or mask filter (a blurred text shadow, say) can hold images and
+    // pictures, whose lifetime a cached strike would decide, and that can't drop
+    // their strikes when they die. Destroying one under fLock could also release a
+    // typeface whose weak_dispose() takes fLock again. So such a strike is never
+    // cached, and dies with the draw that made it.
     if (effects.fPathEffect || effects.fMaskFilter) {
-        strike->fRecordReplayHasEffects = true;
-        fRecordReplayHasStrikesWithEffects = true;
+        strike->fRemoved = true;
+        return strike;
     }
     this->internalAttachToHead(strike);
     return strike;
 }
 
-template <typename Predicate>
-void SkStrikeCache::recordReplayRemoveStrikes(Predicate shouldRemove) {
+void SkStrikeCache::recordReplayPurgeTypeface(SkTypefaceID typefaceID) {
+    SkAutoMutexExclusive ac(fLock);
     SkStrike* strike = fHead;
     while (strike != nullptr) {
         SkStrike* next = strike->fNext;
-        if (shouldRemove(*strike)) {
+        const auto* rec = static_cast<const SkScalerContextRec*>(
+                strike->getDescriptor().findEntry(kRec_SkDescriptorTag, nullptr));
+        if (rec->fTypefaceID == typefaceID) {
             this->internalRemoveStrike(strike);
         }
         strike = next;
-    }
-}
-
-void SkStrikeCache::RecordReplayPurgeIsolatedStrikes(const SkTypeface* typeface) {
-    SkRecordReplayAutoIsolatedWork isolated("SkStrikeCache::RecordReplayPurgeIsolatedStrikes");
-    SkStrikeCache* cache = RecordReplayIsolatedStrikeCache();
-    SkAutoMutexExclusive ac(cache->fLock);
-    cache->recordReplayRemoveStrikes([typeface](const SkStrike& strike) {
-        return !typeface || strike.fRecordReplayWeakTypeface.fTypeface == typeface;
-    });
-}
-
-// Effects can hold images and shaders, whose lifetime a strike must not decide
-// either, and unlike typefaces they can't drop their strikes when they die. So
-// glyphs drawn with effects, such as blurred text shadows, are made again by each
-// draw.
-void SkStrikeCache::recordReplayPurgeStrikesWithEffects() {
-    SkAutoMutexExclusive ac(fLock);
-    if (fRecordReplayHasStrikesWithEffects) {
-        fRecordReplayHasStrikesWithEffects = false;
-        this->recordReplayRemoveStrikes(
-                [](const SkStrike& strike) { return strike.fRecordReplayHasEffects; });
     }
 }
 
