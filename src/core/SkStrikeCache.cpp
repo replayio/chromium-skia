@@ -216,7 +216,10 @@ void SkStrikeCache::recordReplayUnlinkStrikes(Predicate shouldRemove,
 // The purges below release the strikes they unlink after unlocking fLock, as
 // |removed| is declared before the lock: destroying a strike can release the last
 // reference to a typeface, through its effects or its glyphs' drawables, and that
-// typeface's weak_dispose() takes fLock again.
+// typeface's weak_dispose() takes fLock again. Eviction by internalPurge() still
+// destroys strikes under fLock, which deadlocks only if an evicted strike holds the
+// last reference to a typeface: its effects or drawables would have to own a
+// picture with text, which a draw no longer refers to.
 
 void SkStrikeCache::recordReplayPurgeTypeface(SkTypefaceID typefaceID) {
     std::vector<sk_sp<SkStrike>> removed;
