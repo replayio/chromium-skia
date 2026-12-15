@@ -110,7 +110,12 @@ SkScalerContext::SkScalerContext(SkTypeface& typeface, const SkScalerContextEffe
     }
 }
 
-SkScalerContext::~SkScalerContext() {}
+SkScalerContext::~SkScalerContext() {
+    // After the subclass, which uses the typeface, is destroyed.
+    if (fRecordReplayHoldsTypefaceWeakly) {
+        fTypeface.weak_unref();
+    }
+}
 
 /**
  * In order to call cachedDeviceLuminance, cachedPaintLuminance, or

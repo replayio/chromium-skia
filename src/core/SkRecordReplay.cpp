@@ -5,6 +5,7 @@
  * found in the LICENSE file.
  */
 
+#include "include/core/SkTypeface.h"
 #include "include/private/SkOnce.h"
 #include "SkRecordReplay.h"
 #include "src/core/SkStrikeCache.h"
@@ -39,6 +40,8 @@ static int (*gRecordReplayPointerId)(const void* ptr);
 static bool (*gRecordReplayHasDisabledFeatures)();
 static bool (*gRecordReplayFeatureEnabled)(const char* feature, const char* subfeature);
 static bool (*gRecordReplayAreEventsDisallowed)();
+static void (*gRecordReplayBeginDisallowEventsWithLabel)(const char* label);
+static void (*gRecordReplayEndDisallowEvents)();
 static void (*gRecordReplayBeginPassThroughEvents)();
 static void (*gRecordReplayEndPassThroughEvents)();
 static bool (*gRecordReplayIsReplaying)(void);
@@ -78,6 +81,8 @@ static inline bool EnsureInitialized() {
     RecordReplayLoadSymbol("RecordReplayHasDisabledFeatures", gRecordReplayHasDisabledFeatures);
     RecordReplayLoadSymbol("RecordReplayFeatureEnabled", gRecordReplayFeatureEnabled);
     RecordReplayLoadSymbol("RecordReplayAreEventsDisallowed", gRecordReplayAreEventsDisallowed);
+    RecordReplayLoadSymbol("RecordReplayBeginDisallowEventsWithLabel", gRecordReplayBeginDisallowEventsWithLabel);
+    RecordReplayLoadSymbol("RecordReplayEndDisallowEvents", gRecordReplayEndDisallowEvents);
     RecordReplayLoadSymbol("RecordReplayBeginPassThroughEvents", gRecordReplayBeginPassThroughEvents);
     RecordReplayLoadSymbol("RecordReplayEndPassThroughEvents", gRecordReplayEndPassThroughEvents);
     RecordReplayLoadSymbol("RecordReplayIsReplaying", gRecordReplayIsReplaying);
@@ -191,16 +196,21 @@ void SkRecordReplayBeginIsolatedDraw() {
 }
 
 void SkRecordReplayEndIsolatedDraw() {
-  // Strikes keep their typefaces alive, so a strike an isolated draw made
-  // would decide when, and on which thread, a typeface is destroyed, which a
-  // run that didn't draw would decide differently (and FreeType typefaces take
-  // a recorded lock when destroyed). The isolated cache is emptied when a
-  // thread's outermost isolated draw ends, while what the draw drew from still
-  // holds the typefaces. Glyphs are made again by each draw.
   if (gRecordReplayIsolatedDrawDepth == 1) {
-    SkStrikeCache::RecordReplayIsolatedStrikeCache()->purgeAll();
+    SkStrikeCache::RecordReplayEndIsolatedDraw();
   }
   gRecordReplayIsolatedDrawDepth--;
+}
+
+void SkRecordReplayPurgeIsolatedStrikes(const SkTypeface& typeface) {
+  if (!EnsureInitialized()) {
+    return;
+  }
+  gRecordReplayBeginDisallowEventsWithLabel("SkRecordReplayPurgeIsolatedStrikes");
+  gRecordReplayIsolatedDrawDepth++;
+  SkStrikeCache::RecordReplayIsolatedStrikeCache()->recordReplayPurgeTypeface(typeface.uniqueID());
+  gRecordReplayIsolatedDrawDepth--;
+  gRecordReplayEndDisallowEvents();
 }
 
 bool SkRecordReplayInIsolatedDraw() {

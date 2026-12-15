@@ -15,11 +15,13 @@
 #include "include/private/SkDebug.h"
 #include "include/private/SkMutex.h"
 #include "src/core/SkDescriptor.h"
+#include "src/core/SkScalerContext.h"
 #include "src/core/SkStrike.h"
 #include "src/core/SkStrikeSpec.h"
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 class SkScalerContext;
 struct SkFontMetrics;
@@ -50,6 +52,11 @@ SkStrikeCache* SkStrikeCache::RecordReplayIsolatedStrikeCache() {
 }
 
 auto SkStrikeCache::findOrCreateStrike(const SkStrikeSpec& strikeSpec) -> sk_sp<SkStrike> {
+    // A descriptor has an effects entry when the strike is made with effects.
+    if (fRecordReplayIsolated &&
+        strikeSpec.descriptor().findEntry(kEffects_SkDescriptorTag, nullptr)) {
+        return this->recordReplayFindOrCreateDrawStrike(strikeSpec);
+    }
     SkAutoMutexExclusive ac(fLock);
     sk_sp<SkStrike> strike = this->internalFindStrikeOrNull(strikeSpec.descriptor());
 
@@ -151,11 +158,127 @@ auto SkStrikeCache::internalCreateStrike(
         const SkStrikeSpec& strikeSpec,
         SkFontMetrics* maybeMetrics,
         std::unique_ptr<SkStrikePinner> pinner) -> sk_sp<SkStrike> {
+    if (fRecordReplayIsolated) {
+        // Strikes with effects are made by recordReplayFindOrCreateDrawStrike(). The only
+        // other caller, createStrike(), serves the remote glyph cache, which isolated draws
+        // don't use.
+        SkASSERT(!strikeSpec.descriptor().findEntry(kEffects_SkDescriptorTag, nullptr));
+        auto strike =
+                this->recordReplayMakeIsolatedStrike(strikeSpec, maybeMetrics, std::move(pinner));
+        this->internalAttachToHead(strike);
+        return strike;
+    }
     std::unique_ptr<SkScalerContext> scaler = strikeSpec.createScalerContext();
     auto strike =
         sk_make_sp<SkStrike>(this, strikeSpec, std::move(scaler), maybeMetrics, std::move(pinner));
     this->internalAttachToHead(strike);
     return strike;
+}
+
+// The isolated cache keeps its strikes between draws, but a strike must not decide
+// when, or on which thread, its typeface is destroyed: what is cached depends on
+// which draws ran, which differs between recording and replaying, and a FreeType
+// typeface takes a recorded lock when destroyed. So these strikes hold their
+// typeface only weakly, through their scaler context, and SkTypeface::weak_dispose()
+// drops them at the typeface's last unref, so its destructor runs where it would
+// if nothing were cached.
+//
+// Every draw that uses a strike holds the typeface itself, through the font it
+// draws with, so no draw uses a strike that is dropped there. If one did, the
+// destructor would run when that draw releases the strike, on a raster thread and
+// so at a point that differs between runs: the weak reference only keeps that
+// from being a use after free.
+sk_sp<SkStrike> SkStrikeCache::recordReplayMakeIsolatedStrike(
+        const SkStrikeSpec& strikeSpec,
+        SkFontMetrics* maybeMetrics,
+        std::unique_ptr<SkStrikePinner> pinner) {
+    std::unique_ptr<SkScalerContext> scaler = strikeSpec.createScalerContext();
+    scaler->recordReplayHoldTypefaceWeakly();
+    // Only GPU text reads a strike's spec, and isolated draws are drawn in software.
+    return sk_make_sp<SkStrike>(this,
+                                SkStrikeSpec(strikeSpec.descriptor(), nullptr),
+                                std::move(scaler),
+                                maybeMetrics,
+                                std::move(pinner));
+}
+
+// A path effect or mask filter (a blurred text shadow, say) can hold images and
+// pictures, whose lifetime a cached strike would decide, and that can't drop their
+// strikes when they die. So strikes made with them aren't shared between threads:
+// a thread's isolated draws keep them in this list, so that a draw's glyph runs share
+// them, until its outermost isolated draw ends. The draw holds its fonts while it
+// draws, so releasing a strike before then destroys no typeface. It can destroy an
+// effect the draw made during playback, such as cc::DrawLooper's blur mask filters,
+// but those hold nothing recorded. Effects whose lifetime matters are held by the
+// record. The least recently used strikes are released early to bring the list back
+// within a budget of its own. The budget is a target for eviction rather than a hard
+// bound: the strike a lookup returns is always kept, even if it alone is over the byte
+// target, and glyph runs grow strikes between lookups.
+static thread_local std::vector<sk_sp<SkStrike>>* tRecordReplayDrawStrikes;
+static constexpr size_t kRecordReplayMaxDrawStrikes = 16;
+static constexpr size_t kRecordReplayMaxDrawStrikeBytes = 256 * 1024;
+
+sk_sp<SkStrike> SkStrikeCache::recordReplayFindOrCreateDrawStrike(const SkStrikeSpec& strikeSpec) {
+    if (!tRecordReplayDrawStrikes) {
+        tRecordReplayDrawStrikes = new std::vector<sk_sp<SkStrike>>;
+    }
+    std::vector<sk_sp<SkStrike>>& strikes = *tRecordReplayDrawStrikes;
+    auto found = std::find_if(strikes.begin(), strikes.end(), [&](const sk_sp<SkStrike>& strike) {
+        return strike->getDescriptor() == strikeSpec.descriptor();
+    });
+    if (found != strikes.end()) {
+        std::rotate(found, found + 1, strikes.end());
+    } else {
+        sk_sp<SkStrike> strike =
+                this->recordReplayMakeIsolatedStrike(strikeSpec, nullptr, nullptr);
+        // Not in the cache's list, so its memory isn't counted in the cache's total.
+        strike->fRemoved = true;
+        strikes.push_back(std::move(strike));
+    }
+    sk_sp<SkStrike> strike = strikes.back();
+
+    // The budget is checked on every lookup, hits included, as strikes grow while glyph
+    // runs draw with them. A strike's memory use is updated under fLock. The strikes are
+    // released after unlocking it, as the effects they hold could release a typeface whose
+    // weak_dispose() takes fLock.
+    size_t released = 0;
+    {
+        SkAutoMutexExclusive ac(fLock);
+        size_t bytes = 0;
+        for (const sk_sp<SkStrike>& s : strikes) {
+            bytes += s->fMemoryUsed;
+        }
+        while (released + 1 < strikes.size() &&
+               (strikes.size() - released > kRecordReplayMaxDrawStrikes ||
+                bytes > kRecordReplayMaxDrawStrikeBytes)) {
+            bytes -= strikes[released++]->fMemoryUsed;
+        }
+    }
+    strikes.erase(strikes.begin(), strikes.begin() + released);
+    return strike;
+}
+
+void SkStrikeCache::RecordReplayEndIsolatedDraw() {
+    delete std::exchange(tRecordReplayDrawStrikes, nullptr);
+}
+
+void SkStrikeCache::recordReplayPurgeTypeface(uint32_t typefaceID) {
+    // Declared before the lock, so the strikes are released after unlocking it:
+    // destroying a strike can release the last reference to another typeface, through
+    // its glyphs' drawables, and that typeface's weak_dispose() takes fLock again.
+    std::vector<sk_sp<SkStrike>> removed;
+    SkAutoMutexExclusive ac(fLock);
+    SkStrike* strike = fHead;
+    while (strike != nullptr) {
+        SkStrike* next = strike->fNext;
+        const auto* rec = static_cast<const SkScalerContextRec*>(
+                strike->getDescriptor().findEntry(kRec_SkDescriptorTag, nullptr));
+        if (rec->fTypefaceID == typefaceID) {
+            removed.push_back(sk_ref_sp(strike));
+            this->internalRemoveStrike(strike);
+        }
+        strike = next;
+    }
 }
 
 void SkStrikeCache::purgePinned(size_t minBytesNeeded) {
@@ -220,6 +343,9 @@ void SkStrikeCache::forEachStrike(std::function<void(const SkStrike&)> visitor) 
     }
 }
 
+// In Replay's isolated cache this destroys evicted strikes under fLock, which would
+// deadlock if one held the last reference to a typeface, whose weak_dispose() takes
+// fLock. Only a custom typeface whose glyph drawables own pictures of text can do that.
 size_t SkStrikeCache::internalPurge(size_t minBytesNeeded, bool checkPinners) {
 #ifndef SK_STRIKE_CACHE_DOESNT_AUTO_CHECK_PINNERS
     // Temporarily default to checking pinners, for staging.

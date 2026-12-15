@@ -43,11 +43,18 @@ public:
     SkStrikeCache() : fLock("SkStrikeCache.fLock") {}
     // A cache for Replay's isolated draws, whose lock isn't recorded.
     struct RecordReplayIsolated {};
-    explicit SkStrikeCache(RecordReplayIsolated) : fLock(nullptr) {}
+    // Its byte limit is the one Chromium gives the global cache.
+    explicit SkStrikeCache(RecordReplayIsolated)
+            : fRecordReplayIsolated(true), fLock(nullptr), fCacheSizeLimit(1024 * 1024) {}
 
     static SkStrikeCache* GlobalStrikeCache();
     // The cache GlobalStrikeCache() returns in Replay's isolated draws.
     static SkStrikeCache* RecordReplayIsolatedStrikeCache();
+    // Drops the strikes of the typeface with |typefaceID| from that cache.
+    void recordReplayPurgeTypeface(uint32_t typefaceID) SK_EXCLUDES(fLock);
+    // Releases the strikes with effects this thread's isolated draws made, when its
+    // outermost isolated draw ends.
+    static void RecordReplayEndIsolatedDraw();
 
     sk_sp<SkStrike> findStrike(const SkDescriptor& desc) SK_EXCLUDES(fLock);
 
@@ -88,6 +95,11 @@ private:
             SkFontMetrics* maybeMetrics = nullptr,
             std::unique_ptr<SkStrikePinner> = nullptr) SK_REQUIRES(fLock);
 
+    sk_sp<SkStrike> recordReplayMakeIsolatedStrike(const SkStrikeSpec& strikeSpec,
+                                                   SkFontMetrics* maybeMetrics,
+                                                   std::unique_ptr<SkStrikePinner>);
+    sk_sp<SkStrike> recordReplayFindOrCreateDrawStrike(const SkStrikeSpec& strikeSpec);
+
     // The following methods can only be called when mutex is already held.
     void internalRemoveStrike(SkStrike* strike) SK_REQUIRES(fLock);
     void internalAttachToHead(sk_sp<SkStrike> strike) SK_REQUIRES(fLock);
@@ -101,6 +113,8 @@ private:
     void validate() const SK_REQUIRES(fLock);
 
     void forEachStrike(std::function<void(const SkStrike&)> visitor) const SK_EXCLUDES(fLock);
+
+    const bool fRecordReplayIsolated = false;
 
     mutable SkMutex fLock;
     SkStrike* fHead SK_GUARDED_BY(fLock) {nullptr};

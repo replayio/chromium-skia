@@ -11,6 +11,8 @@
 #include <atomic>
 #include <limits>
 
+class SkTypeface;
+
 extern void SkRecordReplayPrint(const char* format, ...);
 extern void SkRecordReplayAssert(const char* format, ...);
 extern void SkRecordReplayDiagnostic(const char* format, ...);
@@ -27,6 +29,11 @@ extern bool SkRecordReplayAreEventsDisallowed(const char* why = nullptr);
 extern bool SkRecordReplayAreEventsDisallowedByDriver();
 // Whether this thread is in a draw started by SkRecordReplayBeginIsolatedDraw().
 extern bool SkRecordReplayInIsolatedDraw();
+
+// Drops |typeface|'s strikes from the cache of isolated draws, when its last
+// strong reference goes. Runs with recorded events disallowed, like the draws,
+// because what that cache holds differs between recording and replaying.
+extern void SkRecordReplayPurgeIsolatedStrikes(const SkTypeface& typeface);
 
 // Checks of what isolated draws touch, enabled by
 // RECORD_REPLAY_ISOLATED_DRAW_ASSERTS: the first fails (prints |what| and

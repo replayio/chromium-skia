@@ -64,6 +64,16 @@ SkTypeface::SkTypeface(const SkFontStyle& style, bool isFixedPitch)
 
 SkTypeface::~SkTypeface() { }
 
+void SkTypeface::weak_dispose() const {
+    // The last strong reference is gone, and the destructor runs once no weak
+    // references remain. Replay's isolated strike cache holds weak ones, so its
+    // strikes of this typeface are dropped here.
+    if (SkRecordReplayIsRecordingOrReplaying()) {
+        SkRecordReplayPurgeIsolatedStrikes(*this);
+    }
+    INHERITED::weak_dispose();
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 namespace {
