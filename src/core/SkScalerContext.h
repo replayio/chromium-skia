@@ -471,7 +471,8 @@ private:
 
     // In order for a SkScalerContext to be in use this typeface must exist.
     // The SkScalerContext does not keep a reference to this typeface, so this reference may be
-    // a dangling reference when the SkScalerContext is destroyed.
+    // a dangling reference when the SkScalerContext is destroyed, unless
+    // recordReplayHoldTypefaceWeakly() was called.
     SkTypeface& fTypeface;
 
     // optional objects, which may be null

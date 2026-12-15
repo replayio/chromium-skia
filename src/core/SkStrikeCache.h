@@ -9,7 +9,6 @@
 #define SkStrikeCache_DEFINED
 
 #include "include/core/SkRefCnt.h"
-#include "include/core/SkTypeface.h"
 #include "include/private/SkLoadUserConfig.h" // IWYU pragma: keep
 #include "include/private/SkMutex.h"
 #include "include/private/SkThreadAnnotations.h"
@@ -21,7 +20,6 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <vector>
 
 class SkDescriptor;
 class SkStrikeSpec;
@@ -53,10 +51,10 @@ public:
     // The cache GlobalStrikeCache() returns in Replay's isolated draws.
     static SkStrikeCache* RecordReplayIsolatedStrikeCache();
     // Drops the strikes of the typeface with |typefaceID| from that cache.
-    void recordReplayPurgeTypeface(SkTypefaceID typefaceID) SK_EXCLUDES(fLock);
-    // Drops the strikes made with a path effect or a mask filter from that cache,
-    // when a thread's outermost isolated draw ends.
-    void recordReplayPurgeStrikesWithEffects() SK_EXCLUDES(fLock);
+    void recordReplayPurgeTypeface(uint32_t typefaceID) SK_EXCLUDES(fLock);
+    // Releases the strikes with effects this thread's isolated draws made, when its
+    // outermost isolated draw ends.
+    static void RecordReplayEndIsolatedDraw();
 
     sk_sp<SkStrike> findStrike(const SkDescriptor& desc) SK_EXCLUDES(fLock);
 
@@ -97,14 +95,10 @@ private:
             SkFontMetrics* maybeMetrics = nullptr,
             std::unique_ptr<SkStrikePinner> = nullptr) SK_REQUIRES(fLock);
 
-    sk_sp<SkStrike> recordReplayCreateIsolatedStrike(
-            const SkStrikeSpec& strikeSpec,
-            std::unique_ptr<SkScalerContext> scaler,
-            SkFontMetrics* maybeMetrics,
-            std::unique_ptr<SkStrikePinner>) SK_REQUIRES(fLock);
-    template <typename Predicate>
-    void recordReplayUnlinkStrikes(Predicate shouldRemove,
-                                   std::vector<sk_sp<SkStrike>>* removed) SK_REQUIRES(fLock);
+    sk_sp<SkStrike> recordReplayMakeIsolatedStrike(const SkStrikeSpec& strikeSpec,
+                                                   SkFontMetrics* maybeMetrics,
+                                                   std::unique_ptr<SkStrikePinner>);
+    sk_sp<SkStrike> recordReplayFindOrCreateDrawStrike(const SkStrikeSpec& strikeSpec);
 
     // The following methods can only be called when mutex is already held.
     void internalRemoveStrike(SkStrike* strike) SK_REQUIRES(fLock);
@@ -121,7 +115,6 @@ private:
     void forEachStrike(std::function<void(const SkStrike&)> visitor) const SK_EXCLUDES(fLock);
 
     const bool fRecordReplayIsolated = false;
-    bool fRecordReplayHasStrikesWithEffects SK_GUARDED_BY(fLock) = false;
 
     mutable SkMutex fLock;
     SkStrike* fHead SK_GUARDED_BY(fLock) {nullptr};

@@ -197,7 +197,7 @@ void SkRecordReplayBeginIsolatedDraw() {
 
 void SkRecordReplayEndIsolatedDraw() {
   if (gRecordReplayIsolatedDrawDepth == 1) {
-    SkStrikeCache::RecordReplayIsolatedStrikeCache()->recordReplayPurgeStrikesWithEffects();
+    SkStrikeCache::RecordReplayEndIsolatedDraw();
   }
   gRecordReplayIsolatedDrawDepth--;
 }
