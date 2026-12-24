@@ -143,18 +143,18 @@ SkScalerContext_Mac::SkScalerContext_Mac(SkTypeface_Mac& typeface,
         fInvTransform = fTransform;
     }
 
+    // The transform contains everything except the requested text size.
+    // Some properties, like 'trak', are based on the optical text size.
+    CGFloat textSize = SkScalarToCGFloat(scale.y());
+
     if (SkRecordReplayAreEventsUnavailable("divergent-update")) {
         // Short-circuit font creation because it requires a lot of
         // bindings that we do not yet support.
-        // NOTE: All seconday arguments are currently ignored.
-        fCTFont.reset(CTFontCreateCopyWithAttributes(ctFont, 0, nullptr, nullptr));
+        fCTFont.reset(CTFontCreateCopyWithAttributes(ctFont, textSize, nullptr, nullptr));
         fCGFont.reset(CTFontCopyGraphicsFont(ctFont, nullptr));
         return;
     }
 
-    // The transform contains everything except the requested text size.
-    // Some properties, like 'trak', are based on the optical text size.
-    CGFloat textSize = SkScalarToCGFloat(scale.y());
     fCTFont = SkCTFontCreateExactCopy(ctFont, textSize,
                                       ((SkTypeface_Mac*)this->getTypeface())->fOpszVariation);
     fCGFont.reset(CTFontCopyGraphicsFont(fCTFont.get(), nullptr));
